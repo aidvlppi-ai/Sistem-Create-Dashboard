@@ -3755,127 +3755,164 @@ Hasilkan JSON mengandungi:
 
             const otherTotals = selectedTotals.filter(t => !mainItem || t.id !== mainItem.id);
             const aCards = otherTotals.map(t => `
-                <div style="background-color: ${surfaceBg}; border-color: ${borderCol};" class="p-4 rounded-xl shadow-sm border">
+                <div style="background-color: ${surfaceBg}; border-color: ${borderCol};" class="p-4 rounded-xl shadow-sm border flex flex-col justify-center">
                     <div style="color: ${textMuted};" class="text-[11px] font-semibold uppercase">${t.label}</div>
-                    <div style="color: ${textMain};" class="text-lg font-bold mt-1">${calcTotalFromRecords(t)}</div>
+                    <div style="color: ${textMain};" class="text-lg sm:text-xl font-bold mt-1">${calcTotalFromRecords(t)}</div>
                 </div>
             `);
 
-            const kpiHTML = s.showKpi ? `
-                <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
-                    <div style="background-color: ${surfaceBg}; border-color: ${borderCol}; border-left: 5px solid ${d.accentColor};" class="md:col-span-5 p-5 rounded-xl shadow-sm border flex flex-col justify-center">
-                        <div style="color: ${textMuted};" class="text-xs font-bold uppercase tracking-wider">${mainKpiLabel}</div>
-                        <div style="color: ${kpiHighlightText};" class="text-2xl sm:text-3xl font-extrabold mt-1">${mainKpiVal}</div>
-                        <div style="color: ${textMuted};" class="text-[11px] mt-2">Jumlah Rekod Dipaparkan: <span style="color: ${textMain};" class="font-bold">${filteredRecords.length}</span></div>
-                    </div>
-                    <div class="md:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        ${aCards.length > 0 ? aCards.join("") : `
-                            <div style="background-color: ${surfaceBg}; border-color: ${borderCol}; color: ${textMuted};" class="p-4 rounded-xl shadow-sm border col-span-2 flex items-center text-xs">
-                                Pilih lebih daripada satu metrik jumlah di Tab 2 untuk paparan kad sokongan.
+            let kpiHTML = "";
+            if (s.showKpi) {
+                const totalKpiCount = 1 + aCards.length;
+                if (totalKpiCount === 1) {
+                    kpiHTML = `
+                        <div style="background-color: ${surfaceBg}; border-color: ${borderCol}; border-left: 5px solid ${d.accentColor};" class="p-5 rounded-xl shadow-sm border flex flex-col justify-center">
+                            <div style="color: ${textMuted};" class="text-xs font-bold uppercase tracking-wider">${mainKpiLabel}</div>
+                            <div style="color: ${kpiHighlightText};" class="text-2xl sm:text-3xl font-extrabold mt-1">${mainKpiVal}</div>
+                            <div style="color: ${textMuted};" class="text-[11px] mt-2">Jumlah Rekod Dipaparkan: <span style="color: ${textMain};" class="font-bold">${filteredRecords.length}</span></div>
+                        </div>
+                    `;
+                } else if (totalKpiCount === 2) {
+                    kpiHTML = `
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch">
+                            <div style="background-color: ${surfaceBg}; border-color: ${borderCol}; border-left: 5px solid ${d.accentColor};" class="p-5 rounded-xl shadow-sm border flex flex-col justify-center">
+                                <div style="color: ${textMuted};" class="text-xs font-bold uppercase tracking-wider">${mainKpiLabel}</div>
+                                <div style="color: ${kpiHighlightText};" class="text-2xl sm:text-3xl font-extrabold mt-1">${mainKpiVal}</div>
+                                <div style="color: ${textMuted};" class="text-[11px] mt-2">Jumlah Rekod Dipaparkan: <span style="color: ${textMain};" class="font-bold">${filteredRecords.length}</span></div>
                             </div>
-                        `}
-                    </div>
-                </div>
-            ` : "";
+                            ${aCards[0]}
+                        </div>
+                    `;
+                } else {
+                    const rightGridCols = aCards.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-1 sm:grid-cols-2";
+                    kpiHTML = `
+                        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+                            <div style="background-color: ${surfaceBg}; border-color: ${borderCol}; border-left: 5px solid ${d.accentColor};" class="md:col-span-5 p-5 rounded-xl shadow-sm border flex flex-col justify-center">
+                                <div style="color: ${textMuted};" class="text-xs font-bold uppercase tracking-wider">${mainKpiLabel}</div>
+                                <div style="color: ${kpiHighlightText};" class="text-2xl sm:text-3xl font-extrabold mt-1">${mainKpiVal}</div>
+                                <div style="color: ${textMuted};" class="text-[11px] mt-2">Jumlah Rekod Dipaparkan: <span style="color: ${textMain};" class="font-bold">${filteredRecords.length}</span></div>
+                            </div>
+                            <div class="md:col-span-7 grid ${rightGridCols} gap-3 items-stretch">
+                                ${aCards.join("")}
+                            </div>
+                        </div>
+                    `;
+                }
+            }
 
+            // Blok Carta & Kiraan Peratusan + Graf Tersuai Paksi-X & Paksi-Y
             const activePctItems = dataState.possiblePercentages.filter(p => p.selected && s.activeSubHighlights[p.colId] !== false);
-            const activeCustomItems = dataState.customCharts.filter(c => c.enabled);
+            const activeCustomCharts = dataState.customCharts.filter(c => c.enabled);
             const chartConfigs = [];
+            let chartsHTML = "";
 
-            const pctCardsHTML = activePctItems.map((item, idx) => {
-                const cId = `${containerId}-bchart-${idx}`;
-                const boxCfg = d.chartBoxes[item.colId] || { span: "1", height: 180 };
-                const spanClass = boxCfg.span === "2" ? "md:col-span-2" : "md:col-span-1";
-                const boxHeight = parseInt(boxCfg.height, 10) || 180;
+            if (s.showCharts && (activePctItems.length > 0 || activeCustomCharts.length > 0)) {
+                const pctCardsHTML = activePctItems.map((item, idx) => {
+                    const cId = `${containerId}-bchart-${idx}`;
+                    const boxCfg = d.chartBoxes[item.colId] || { span: "1", height: 180 };
+                    const spanClass = boxCfg.span === "2" ? "md:col-span-2" : "md:col-span-1";
+                    const boxHeight = parseInt(boxCfg.height, 10) || 180;
 
-                const counts = {};
-                filteredRecords.forEach(r => {
-                    const key = String(r[item.colId] || "Tidak Dinyatakan");
-                    counts[key] = (counts[key] || 0) + 1;
-                });
-                const totalRecs = filteredRecords.length || 1;
-                const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-                const cType = entries.length <= 3 ? "doughnut" : "bar";
-                chartConfigs.push({
-                    id: cId,
-                    type: cType,
-                    horizontal: false,
-                    label: item.label,
-                    labels: entries.map(e => e[0]),
-                    values: entries.map(e => e[1])
-                });
+                    const counts = {};
+                    filteredRecords.forEach(r => {
+                        const key = String(r[item.colId] || "Tidak Dinyatakan");
+                        counts[key] = (counts[key] || 0) + 1;
+                    });
+                    const totalRecs = filteredRecords.length || 1;
+                    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+                    const cType = entries.length <= 3 ? "doughnut" : "bar";
+                    chartConfigs.push({
+                        id: cId,
+                        type: cType,
+                        horizontal: false,
+                        label: item.label,
+                        labels: entries.map(e => e[0]),
+                        values: entries.map(e => e[1])
+                    });
 
-                return `
-                    <div style="background-color: ${surfaceBg}; border-color: ${borderCol};" class="${spanClass} p-5 rounded-xl shadow-sm border flex flex-col">
-                        <h3 style="color: ${textMain};" class="font-bold text-sm mb-3">${item.label}</h3>
-                        <div style="height: ${boxHeight}px;" class="relative w-full mb-3">
-                            <canvas id="${cId}"></canvas>
+                    return `
+                        <div style="background-color: ${surfaceBg}; border-color: ${borderCol};" class="${spanClass} p-5 rounded-xl shadow-sm border flex flex-col">
+                            <h3 style="color: ${textMain};" class="font-bold text-sm mb-3">${item.label}</h3>
+                            <div style="height: ${boxHeight}px;" class="relative w-full mb-3">
+                                <canvas id="${cId}"></canvas>
+                            </div>
+                            <div style="border-color: ${borderCol};" class="space-y-1.5 border-t pt-2.5 mt-auto">
+                                ${entries.map(([k, v]) => {
+                                    const pct = ((v / totalRecs) * 100).toFixed(1);
+                                    return `
+                                        <div class="flex justify-between items-center text-xs">
+                                            <span style="color: ${textMuted};" class="font-medium">${k}</span>
+                                            <span style="color: ${textMain};" class="font-bold">${v} <span style="color: ${kpiHighlightText};">(${pct}%)</span></span>
+                                        </div>
+                                    `;
+                                }).join("")}
+                            </div>
                         </div>
-                        <div style="border-color: ${borderCol};" class="space-y-1.5 border-t pt-2.5 mt-auto">
-                            ${entries.map(([k, v]) => {
-                                const pct = ((v / totalRecs) * 100).toFixed(1);
-                                return `
-                                    <div class="flex justify-between items-center text-xs">
-                                        <span style="color: ${textMuted};" class="font-medium">${k}</span>
-                                        <span style="color: ${textMain};" class="font-bold">${v} <span style="color: ${kpiHighlightText};">(${pct}%)</span></span>
-                                    </div>
-                                `;
-                            }).join("")}
+                    `;
+                }).join("");
+
+                const customCardsHTML = activeCustomCharts.map((chart, idx) => {
+                    const cId = `${containerId}-customchart-${idx}`;
+                    const boxCfg = d.chartBoxes[chart.id] || { span: "1", height: 180 };
+                    const spanClass = boxCfg.span === "2" ? "md:col-span-2" : "md:col-span-1";
+                    const boxHeight = parseInt(boxCfg.height, 10) || 180;
+
+                    const groups = {};
+                    filteredRecords.forEach(r => {
+                        const xKey = String(r[chart.xAxisCol] || "Tidak Dinyatakan");
+                        if (!groups[xKey]) groups[xKey] = { count: 0, sum: 0 };
+                        groups[xKey].count += 1;
+                        groups[xKey].sum += (parseFloat(r[chart.yAxisCol]) || 0);
+                    });
+
+                    const entries = Object.entries(groups).map(([k, g]) => {
+                        let val = g.count;
+                        if (chart.yAxisMode === "sum") val = g.sum;
+                        else if (chart.yAxisMode === "avg") val = g.count > 0 ? Number((g.sum / g.count).toFixed(2)) : 0;
+                        return [k, val];
+                    }).sort((a, b) => b[1] - a[1]);
+
+                    const isHorizontal = chart.chartType === "horizontalBar";
+                    const resolvedType = isHorizontal ? "bar" : (chart.chartType || "bar");
+                    const xColObj = dataState.schema.find(c => c.id === chart.xAxisCol);
+                    const yColObj = dataState.schema.find(c => c.id === chart.yAxisCol);
+                    const yDesc = chart.yAxisMode === "count"
+                        ? "Bilangan Rekod"
+                        : `${chart.yAxisMode === "avg" ? "Purata" : "Jumlah"} ${yColObj ? yColObj.label : ""}`;
+
+                    chartConfigs.push({
+                        id: cId,
+                        type: resolvedType,
+                        horizontal: isHorizontal,
+                        label: yDesc,
+                        labels: entries.map(e => e[0]),
+                        values: entries.map(e => e[1])
+                    });
+
+                    return `
+                        <div style="background-color: ${surfaceBg}; border-color: ${borderCol};" class="${spanClass} p-5 rounded-xl shadow-sm border flex flex-col">
+                            <div class="flex items-start justify-between gap-2 mb-3">
+                                <h3 style="color: ${textMain};" class="font-bold text-sm">${chart.title || "Graf Tersuai"}</h3>
+                                <span style="color: ${textMuted}; background-color: ${subSurfaceBg};" class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0">
+                                    ${xColObj ? xColObj.label : "Paksi-X"} • ${yDesc}
+                                </span>
+                            </div>
+                            <div style="height: ${boxHeight}px;" class="relative w-full">
+                                <canvas id="${cId}"></canvas>
+                            </div>
                         </div>
+                    `;
+                }).join("");
+
+                chartsHTML = `
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        ${pctCardsHTML}
+                        ${customCardsHTML}
                     </div>
                 `;
-            });
+            }
 
-            const customCardsHTML = activeCustomItems.map((chart, idx) => {
-                const cId = `${containerId}-cchart-${idx}`;
-                const boxCfg = d.chartBoxes[chart.id] || { span: "1", height: 220 };
-                const spanClass = boxCfg.span === "2" ? "md:col-span-2" : "md:col-span-1";
-                const boxHeight = parseInt(boxCfg.height, 10) || 220;
-
-                const groups = {};
-                filteredRecords.forEach(r => {
-                    const key = String(r[chart.xAxisCol] || "Tidak Dinyatakan");
-                    if (!groups[key]) groups[key] = { count: 0, sum: 0 };
-                    groups[key].count += 1;
-                    groups[key].sum += (parseFloat(r[chart.yAxisCol]) || 0);
-                });
-
-                const entries = Object.entries(groups).map(([k, obj]) => {
-                    let val = obj.count;
-                    if (chart.yAxisMode === "sum") val = Number(obj.sum.toFixed(2));
-                    if (chart.yAxisMode === "avg") val = obj.count > 0 ? Number((obj.sum / obj.count).toFixed(2)) : 0;
-                    return [k, val];
-                }).sort((a, b) => b[1] - a[1]);
-
-                const isHorizontal = chart.chartType === "horizontalBar";
-                const resolvedType = isHorizontal ? "bar" : chart.chartType;
-
-                chartConfigs.push({
-                    id: cId,
-                    type: resolvedType,
-                    horizontal: isHorizontal,
-                    label: chart.title || "Graf Tersuai",
-                    labels: entries.map(e => e[0]),
-                    values: entries.map(e => e[1])
-                });
-
-                return `
-                    <div style="background-color: ${surfaceBg}; border-color: ${borderCol};" class="${spanClass} p-5 rounded-xl shadow-sm border flex flex-col">
-                        <h3 style="color: ${textMain};" class="font-bold text-sm mb-3">${chart.title || "Graf Tersuai"}</h3>
-                        <div style="height: ${boxHeight}px;" class="relative w-full">
-                            <canvas id="${cId}"></canvas>
-                        </div>
-                    </div>
-                `;
-            });
-
-            const allChartCards = [...pctCardsHTML, ...customCardsHTML];
-            const chartsHTML = (s.showCharts && allChartCards.length > 0) ? `
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    ${allChartCards.join("")}
-                </div>
-            ` : "";
-
+            // Blok Jadual Rekod Terperinci (Mengikut Pilihan Kolum Tab 2)
             const visibleCols = dataState.possibleFilters.length > 0
                 ? dataState.schema.filter(col => {
                     const pf = dataState.possibleFilters.find(x => x.colId === col.id);
