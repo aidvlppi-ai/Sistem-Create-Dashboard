@@ -897,12 +897,17 @@
 
                     <!-- 2. Pilihan Kiraan Peratusan Yang Berkaitan -->
                     <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
-                        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
                             <div>
                                 <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
                                     <i class="fa-solid fa-percent text-indigo-600"></i> 2. Kiraan Peratusan & Pecahan Kategori
                                 </h3>
-                                <p class="text-xs text-slate-500">Tandakan pecahan kategori untuk carta & peratusan automatik.</p>
+                                <p class="text-xs text-slate-500">Tandakan pecahan kategori untuk carta & peratusan automatik (A.I menyenaraikan semua medan yang berpotensi).</p>
+                            </div>
+                            <div id="add-extra-pct-wrapper" class="hidden shrink-0">
+                                <select id="extraPctColSelect" onchange="addExtraPercentageColumn(this.value); this.value='';" class="rounded-xl border border-indigo-200 bg-indigo-50/70 text-indigo-700 text-xs font-semibold px-2.5 py-1.5 focus:outline-none">
+                                    <option value="">+ Tambah Medan Lain</option>
+                                </select>
                             </div>
                         </div>
                         <div id="ai-possible-percentages-list" class="space-y-2.5">
@@ -2962,8 +2967,7 @@ Hasilkan JSON mengandungi:
             }
 
             if (!dataState.title && aiResult.suggestedTitle) {
-                dataState.title = aiResult.suggestedTitle;
-                document.getElementById("dataTitle").value = dataState.title;
+                // Jangan auto-isi tajuk secara paksa supaya kekal kosong jika pengguna tidak mengisi
             }
             dataState.aiSummary = aiResult.summary || "";
 
@@ -2976,12 +2980,33 @@ Hasilkan JSON mengandungi:
                 selected: true
             }));
 
-            dataState.possiblePercentages = (aiResult.possiblePercentages || []).map((p, idx) => ({
+            // Gabungkan cadangan A.I dengan mana-mana kolum kategori lain yang berpotensi supaya tiada kemungkinan tertinggal
+            const validColIds = new Set(dataState.schema.map(c => c.id));
+            const aiPctList = (aiResult.possiblePercentages || []).filter(p => validColIds.has(p.colId));
+            const includedPctCols = new Set(aiPctList.map(p => p.colId));
+            const totalRowCount = dataState.records.length;
+
+            dataState.schema.forEach(col => {
+                if (includedPctCols.has(col.id)) return;
+                const nonEmpty = dataState.records.map(r => String(r[col.id] ?? "").trim()).filter(Boolean);
+                const uniqueVals = new Set(nonEmpty);
+                const isUniqueIdentifier = /nama|name|ic|kp|kad pengenalan|telefon|phone|emel|email|alamat|address|catatan|remark|no\.?\s*siri/i.test(col.label);
+                if (!isUniqueIdentifier && uniqueVals.size >= 2 && uniqueVals.size <= Math.min(40, Math.floor(totalRowCount * 0.75))) {
+                    aiPctList.push({
+                        label: `Peratusan & Pecahan ${col.label}`,
+                        colId: col.id,
+                        description: `Cadangan tambahan automatik (${uniqueVals.size} kategori dikesan dalam ${col.label})`
+                    });
+                    includedPctCols.add(col.id);
+                }
+            });
+
+            dataState.possiblePercentages = aiPctList.map((p, idx) => ({
                 id: `pct_${idx}`,
                 label: p.label,
                 colId: p.colId,
                 description: p.description || "",
-                selected: true
+                selected: idx < 4 // Tandakan 4 teratas secara lalai, selebihnya sedia untuk ditanda pengguna
             }));
 
             const recFilters = new Set(aiResult.recommendedFilterCols || []);
@@ -2991,20 +3016,6 @@ Hasilkan JSON mengandungi:
                 enableFilter: recFilters.has(col.id),
                 showInTable: true
             }));
-
-            // Cadangan awal 1 graf tersuai automatik berdasarkan medan kategori & angka dikesan
-            const defaultXCol = (aiResult.recommendedFilterCols && aiResult.recommendedFilterCols[0])
-                || (dataState.schema[0] ? dataState.schema[0].id : "");
-            const firstNumCol = dataState.schema.find(c => c.inputType === "number");
-            dataState.customCharts = defaultXCol ? [{
-                id: `cchart_${Date.now()}`,
-                title: "",
-                chartType: "bar",
-                xAxisCol: defaultXCol,
-                yAxisMode: firstNumCol ? "sum" : "count",
-                yAxisCol: firstNumCol ? firstNumCol.id : "",
-                enabled: true
-            }] : [];
 
             // Kemaskini schema section berdasarkan pilihan AI
             const pctColIds = new Set(dataState.possiblePercentages.map(p => p.colId));
@@ -3027,6 +3038,25 @@ Hasilkan JSON mengandungi:
 
             showToast("Analisis fail Excel selesai! Sila pilih maklumat di Tab 2.");
             switchTab(2);
+        }
+
+        function addExtraPercentageColumn(colId) {
+            if (!colId) return;
+            const col = dataState.schema.find(c => c.id === colId);
+            if (!col) return;
+            if (dataState.possiblePercentages.some(p => p.colId === colId)) {
+                showToast(`Medan "${col.label}" sudah berada dalam senarai.`);
+                return;
+            }
+            dataState.possiblePercentages.push({
+                id: `pct_${Date.now()}`,
+                label: `Peratusan & Pecahan ${col.label}`,
+                colId: col.id,
+                description: `Medan tambahan dipilih oleh pengguna (${col.label})`,
+                selected: true
+            });
+            renderTab2Options();
+            showToast(`Medan "${col.label}" ditambah ke senarai peratusan.`);
         }
 
         function computeTotalPreviewValue(item) {
@@ -3062,6 +3092,20 @@ Hasilkan JSON mengandungi:
             const pctContainer = document.getElementById("ai-possible-percentages-list");
             const filtContainer = document.getElementById("ai-possible-filters-list");
             if (!totContainer || !pctContainer || !filtContainer) return;
+
+            const extraWrapper = document.getElementById("add-extra-pct-wrapper");
+            const extraSelect = document.getElementById("extraPctColSelect");
+            if (extraWrapper && extraSelect && dataState.schema.length > 0) {
+                const usedIds = new Set(dataState.possiblePercentages.map(p => p.colId));
+                const unusedCols = dataState.schema.filter(c => !usedIds.has(c.id));
+                if (unusedCols.length > 0) {
+                    extraWrapper.classList.remove("hidden");
+                    extraSelect.innerHTML = `<option value="">+ Tambah Medan Lain</option>` +
+                        unusedCols.map(c => `<option value="${c.id}">${c.label}</option>`).join("");
+                } else {
+                    extraWrapper.classList.add("hidden");
+                }
+            }
 
             if (dataState.possibleTotals.length === 0 && dataState.possiblePercentages.length === 0) {
                 return;
@@ -3104,18 +3148,18 @@ Hasilkan JSON mengandungi:
                 `).join("");
 
             filtContainer.innerHTML = dataState.possibleFilters.map((f, idx) => `
-                <div class="p-3.5 rounded-xl border ${(f.enableFilter || f.showInTable) ? "border-amber-200 bg-amber-50/30" : "border-slate-200 bg-slate-50/50"} space-y-2 transition">
+                <div class="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
                     <div class="text-xs font-bold text-slate-800 truncate">${f.label}</div>
                     <div class="flex flex-wrap gap-3 text-[11px]">
                         <label class="flex items-center gap-1.5 cursor-pointer text-amber-800 font-medium">
                             <input type="checkbox" ${f.enableFilter ? "checked" : ""}
-                                onchange="dataState.possibleFilters[${idx}].enableFilter = this.checked; renderTab2Options(); syncDataTab3Controls()"
+                                onchange="dataState.possibleFilters[${idx}].enableFilter = this.checked"
                                 class="w-3.5 h-3.5 text-amber-600 rounded">
                             Jadikan Filter
                         </label>
                         <label class="flex items-center gap-1.5 cursor-pointer text-slate-600 font-medium">
                             <input type="checkbox" ${f.showInTable ? "checked" : ""}
-                                onchange="dataState.possibleFilters[${idx}].showInTable = this.checked; renderTab2Options(); renderCollectedDataTable()"
+                                onchange="dataState.possibleFilters[${idx}].showInTable = this.checked; renderCollectedDataTable()"
                                 class="w-3.5 h-3.5 text-indigo-600 rounded">
                             Papar Jadual
                         </label>
@@ -3128,18 +3172,18 @@ Hasilkan JSON mengandungi:
 
         function addCustomDataChart() {
             if (dataState.schema.length === 0) {
-                showToast("Sila muat naik fail Excel di Tab 1 dan tekan Generate terlebih dahulu.");
+                showToast("Sila muat naik fail Excel terlebih dahulu.");
                 return;
             }
-            const defaultX = dataState.schema[0].id;
-            const numCol = dataState.schema.find(c => c.inputType === "number");
+            const firstCat = dataState.schema.find(c => c.inputType !== "number") || dataState.schema[0];
+            const firstNum = dataState.schema.find(c => c.inputType === "number") || dataState.schema[0];
             dataState.customCharts.push({
-                id: `cchart_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
-                title: "",
+                id: `cchart_${Date.now()}`,
+                title: `Analisis ${firstCat.label}`,
                 chartType: "bar",
-                xAxisCol: defaultX,
-                yAxisMode: numCol ? "sum" : "count",
-                yAxisCol: numCol ? numCol.id : "",
+                xAxisCol: firstCat.id,
+                yAxisMode: "count",
+                yAxisCol: firstNum.id,
                 enabled: true
             });
             renderTab2CustomCharts();
@@ -3148,9 +3192,9 @@ Hasilkan JSON mengandungi:
         function updateCustomDataChart(idx, key, val) {
             if (!dataState.customCharts[idx]) return;
             dataState.customCharts[idx][key] = val;
-            if (key === "yAxisMode" && val !== "count" && !dataState.customCharts[idx].yAxisCol) {
-                const numCol = dataState.schema.find(c => c.inputType === "number") || dataState.schema[0];
-                if (numCol) dataState.customCharts[idx].yAxisCol = numCol.id;
+            if (key === "xAxisCol") {
+                const col = dataState.schema.find(c => c.id === val);
+                if (col) dataState.customCharts[idx].title = `Analisis ${col.label}`;
             }
             renderTab2CustomCharts();
         }
@@ -3164,84 +3208,73 @@ Hasilkan JSON mengandungi:
             const container = document.getElementById("ai-custom-charts-list");
             if (!container) return;
 
-            if (dataState.schema.length === 0) {
-                container.innerHTML = `<p class="text-xs text-slate-400 italic py-3 text-center">Sila muat naik fail Excel di Tab 1 dan tekan Generate terlebih dahulu.</p>`;
-                return;
-            }
-
             if (dataState.customCharts.length === 0) {
-                container.innerHTML = `<p class="text-xs text-slate-400 italic py-3 text-center">Tiada graf tersuai dipilih. Klik "+ Tambah Graf Tersuai" untuk menambah.</p>`;
+                container.innerHTML = `<p class="text-xs text-slate-400 italic py-3 text-center">Klik "+ Tambah Graf Tersuai" untuk membina graf mengikut pilihan Paksi-X & Paksi-Y.</p>`;
                 return;
             }
 
             const numCols = dataState.schema.filter(c => c.inputType === "number");
-            const yColChoices = numCols.length > 0 ? numCols : dataState.schema;
+            const allColsOptions = dataState.schema.map(c => `<option value="${c.id}">${c.label}</option>`).join("");
+            const numColsOptions = (numCols.length > 0 ? numCols : dataState.schema)
+                .map(c => `<option value="${c.id}">${c.label}</option>`).join("");
 
-            container.innerHTML = dataState.customCharts.map((ch, idx) => `
-                <div class="p-4 rounded-xl border ${ch.enabled ? "border-cyan-300 bg-cyan-50/30" : "border-slate-200 bg-slate-50/50"} space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <label class="flex items-center gap-2 text-xs font-bold text-slate-800 cursor-pointer">
-                            <input type="checkbox" ${ch.enabled ? "checked" : ""}
+            container.innerHTML = dataState.customCharts.map((chart, idx) => `
+                <div class="p-4 rounded-xl border border-cyan-200 bg-cyan-50/30 space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 flex-1">
+                            <input type="checkbox" ${chart.enabled ? "checked" : ""}
                                 onchange="updateCustomDataChart(${idx}, 'enabled', this.checked)"
                                 class="w-4 h-4 text-cyan-600 rounded">
-                            <span>Graf Tersuai #${idx + 1}</span>
-                        </label>
-                        <button onclick="removeCustomDataChart(${idx})" class="text-xs text-rose-600 hover:text-rose-700 font-semibold px-2 py-1 rounded-lg hover:bg-rose-50 transition">
+                            <input type="text" value="${chart.title}" placeholder="Tajuk Graf Tersuai"
+                                oninput="dataState.customCharts[${idx}].title = this.value"
+                                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800">
+                        </div>
+                        <button onclick="removeCustomDataChart(${idx})" class="text-xs text-rose-600 hover:text-rose-700 font-semibold px-2.5 py-1 rounded-lg bg-white border border-rose-200 self-end sm:self-auto">
                             <i class="fa-solid fa-trash-can mr-1"></i> Padam
                         </button>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                        <div>
-                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tajuk Graf (Pilihan)</label>
-                            <input type="text" value="${ch.title || ""}" placeholder="Auto ikut paksi jika kosong"
-                                oninput="dataState.customCharts[${idx}].title = this.value"
-                                class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs">
-                        </div>
-
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
                         <div>
                             <label class="block text-[11px] font-semibold text-slate-600 mb-1">Gaya / Jenis Graf</label>
-                            <select onchange="updateCustomDataChart(${idx}, 'chartType', this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium">
-                                <option value="bar" ${ch.chartType === "bar" ? "selected" : ""}>📊 Carta Bar (Menegak)</option>
-                                <option value="horizontalBar" ${ch.chartType === "horizontalBar" ? "selected" : ""}>📶 Carta Bar (Melintang)</option>
-                                <option value="pie" ${ch.chartType === "pie" ? "selected" : ""}>🥧 Carta Pai (Pie)</option>
-                                <option value="doughnut" ${ch.chartType === "doughnut" ? "selected" : ""}>🍩 Carta Donat (Doughnut)</option>
-                                <option value="line" ${ch.chartType === "line" ? "selected" : ""}>📈 Carta Garis (Line)</option>
-                                <option value="polarArea" ${ch.chartType === "polarArea" ? "selected" : ""}>🧭 Carta Polar Area</option>
+                            <select onchange="updateCustomDataChart(${idx}, 'chartType', this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
+                                <option value="bar" ${chart.chartType === "bar" ? "selected" : ""}>Carta Bar Menegak</option>
+                                <option value="horizontalBar" ${chart.chartType === "horizontalBar" ? "selected" : ""}>Carta Bar Melintang</option>
+                                <option value="pie" ${chart.chartType === "pie" ? "selected" : ""}>Carta Pai (Pie)</option>
+                                <option value="doughnut" ${chart.chartType === "doughnut" ? "selected" : ""}>Carta Donat (Doughnut)</option>
+                                <option value="line" ${chart.chartType === "line" ? "selected" : ""}>Carta Garis (Line)</option>
+                                <option value="polarArea" ${chart.chartType === "polarArea" ? "selected" : ""}>Carta Polar Area</option>
                             </select>
                         </div>
 
                         <div>
-                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Paksi-X (Kategori / Label)</label>
-                            <select onchange="updateCustomDataChart(${idx}, 'xAxisCol', this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium">
-                                ${dataState.schema.map(col => `<option value="${col.id}" ${ch.xAxisCol === col.id ? "selected" : ""}>${col.label}</option>`).join("")}
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Medan Paksi-X (Kategori)</label>
+                            <select onchange="updateCustomDataChart(${idx}, 'xAxisCol', this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
+                                ${dataState.schema.map(c => `<option value="${c.id}" ${chart.xAxisCol === c.id ? "selected" : ""}>${c.label}</option>`).join("")}
                             </select>
                         </div>
 
                         <div>
-                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Paksi-Y (Nilai / Kiraan)</label>
-                            <select onchange="updateCustomDataChart(${idx}, 'yAxisMode', this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium">
-                                <option value="count" ${ch.yAxisMode === "count" ? "selected" : ""}>Bilangan Rekod (Count)</option>
-                                <option value="sum" ${ch.yAxisMode === "sum" ? "selected" : ""}>Jumlah Nilai Medan (Sum)</option>
-                                <option value="avg" ${ch.yAxisMode === "avg" ? "selected" : ""}>Purata Nilai Medan (Average)</option>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pengiraan Paksi-Y</label>
+                            <select onchange="updateCustomDataChart(${idx}, 'yAxisMode', this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5">
+                                <option value="count" ${chart.yAxisMode === "count" ? "selected" : ""}>Bilangan Rekod (Count)</option>
+                                <option value="sum" ${chart.yAxisMode === "sum" ? "selected" : ""}>Jumlah Nilai (Sum)</option>
+                                <option value="avg" ${chart.yAxisMode === "avg" ? "selected" : ""}>Purata Nilai (Average)</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Medan Nilai Paksi-Y</label>
+                            <select ${chart.yAxisMode === "count" ? "disabled" : ""} onchange="updateCustomDataChart(${idx}, 'yAxisCol', this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 disabled:bg-slate-100 disabled:text-slate-400">
+                                ${(numCols.length > 0 ? numCols : dataState.schema).map(c => `<option value="${c.id}" ${chart.yAxisCol === c.id ? "selected" : ""}>${c.label}</option>`).join("")}
                             </select>
                         </div>
                     </div>
-
-                    ${ch.yAxisMode !== "count" ? `
-                        <div class="pt-1">
-                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pilih Medan Nilai Untuk Paksi-Y (${ch.yAxisMode === "sum" ? "Jumlah" : "Purata"})</label>
-                            <select onchange="updateCustomDataChart(${idx}, 'yAxisCol', this.value)" class="w-full sm:w-1/2 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium">
-                                ${yColChoices.map(col => `<option value="${col.id}" ${ch.yAxisCol === col.id ? "selected" : ""}>${col.label}</option>`).join("")}
-                            </select>
-                        </div>
-                    ` : ""}
                 </div>
             `).join("");
         }
 
         function applyTab2ChoicesAndProceed() {
-            // Segerakkan pilihan Tab 2 ke dalam tetapan Tab 3
             dataState.settings.activeSubHighlights = {};
             dataState.possiblePercentages.forEach(p => {
                 dataState.settings.activeSubHighlights[p.colId] = p.selected;
@@ -3271,11 +3304,6 @@ Hasilkan JSON mengandungi:
                     return !pf || pf.showInTable;
                 })
                 : dataState.schema;
-
-            if (visibleSchema.length === 0) {
-                table.innerHTML = `<tbody><tr><td class="p-4 text-center text-slate-400 text-xs">Tiada kolum dipilih untuk paparan jadual. Tandakan "Papar Jadual" pada medan di atas.</td></tr></tbody>`;
-                return;
-            }
 
             table.innerHTML = `
                 <thead>
@@ -3331,14 +3359,14 @@ Hasilkan JSON mengandungi:
             const filterFieldEl = document.getElementById("dataFilterField");
             if (filterFieldEl) {
                 const enabledFilters = dataState.possibleFilters.filter(f => f.enableFilter);
-                filterFieldEl.innerHTML = `
-                    <option value="ALL">${enabledFilters.length > 0 ? "Semua Medan (Tiada Tapisan)" : "Tiada Medan Filter Dipilih di Tab 2"}</option>
-                    ${enabledFilters.map(f => `<option value="${f.colId}">${f.label}</option>`).join("")}
-                `;
                 if (dataState.settings.filterField !== "ALL" && !enabledFilters.some(f => f.colId === dataState.settings.filterField)) {
                     dataState.settings.filterField = "ALL";
                     dataState.settings.filterValue = "ALL";
                 }
+                filterFieldEl.innerHTML = `
+                    <option value="ALL">Semua Medan (Tiada Tapisan)</option>
+                    ${enabledFilters.map(f => `<option value="${f.colId}">${f.label}</option>`).join("")}
+                `;
                 filterFieldEl.value = dataState.settings.filterField;
                 populateDataFilterValues();
             }
@@ -3350,9 +3378,13 @@ Hasilkan JSON mengandungi:
             if (!valSelect) return;
             if (fieldId === "ALL") {
                 valSelect.innerHTML = `<option value="ALL">Semua Nilai</option>`;
+                dataState.settings.filterValue = "ALL";
                 return;
             }
             const uniqueVals = [...new Set(dataState.records.map(r => String(r[fieldId] ?? "")).filter(Boolean))];
+            if (dataState.settings.filterValue !== "ALL" && !uniqueVals.includes(dataState.settings.filterValue)) {
+                dataState.settings.filterValue = "ALL";
+            }
             valSelect.innerHTML = `
                 <option value="ALL">Semua Nilai</option>
                 ${uniqueVals.map(v => `<option value="${v}">${v}</option>`).join("")}
@@ -3418,24 +3450,19 @@ Hasilkan JSON mengandungi:
             const activePctItems = dataState.possiblePercentages.filter(
                 p => p.selected && dataState.settings.activeSubHighlights[p.colId] !== false
             );
-            const activeCustomCharts = dataState.customCharts.filter(c => c.enabled);
+            const activeCustomItems = dataState.customCharts.filter(c => c.enabled);
 
-            if (activePctItems.length === 0 && activeCustomCharts.length === 0) {
+            const allBoxes = [
+                ...activePctItems.map(p => ({ key: p.colId, label: p.label })),
+                ...activeCustomItems.map(c => ({ key: c.id, label: c.title || "Graf Tersuai" }))
+            ];
+
+            if (allBoxes.length === 0) {
                 list.innerHTML = `<p class="text-xs text-slate-400 italic">Tiada carta aktif. Pilih kiraan peratusan atau graf tersuai di Tab 2 dahulu.</p>`;
                 return;
             }
 
-            const allBoxItems = [
-                ...activePctItems.map(item => ({ key: item.colId, label: item.label })),
-                ...activeCustomCharts.map((ch, idx) => {
-                    const xColObj = dataState.schema.find(c => c.id === ch.xAxisCol);
-                    const yColObj = dataState.schema.find(c => c.id === ch.yAxisCol);
-                    const autoTitle = ch.title.trim() || `${ch.yAxisMode === "count" ? "Bilangan" : (ch.yAxisMode === "avg" ? "Purata " + (yColObj?.label || "") : "Jumlah " + (yColObj?.label || ""))} mengikut ${xColObj?.label || "Kategori"}`;
-                    return { key: ch.id, label: `Graf Tersuai #${idx + 1}: ${autoTitle}` };
-                })
-            ];
-
-            list.innerHTML = allBoxItems.map(item => {
+            list.innerHTML = allBoxes.map(item => {
                 const cfg = dataState.design.chartBoxes[item.key] || { span: "1", height: 180 };
                 return `
                     <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
@@ -3467,7 +3494,7 @@ Hasilkan JSON mengandungi:
             if (!dataState.design.chartBoxes[colId]) {
                 dataState.design.chartBoxes[colId] = { span: "1", height: 180 };
             }
-            dataState.design.chartBoxes[colId][prop] = prop === "height" ? (parseInt(val) || 180) : val;
+            dataState.design.chartBoxes[colId][prop] = prop === "height" ? (parseInt(val, 10) || 180) : val;
             renderDataDashboard("data-live-draft-container");
         }
 
@@ -3603,6 +3630,7 @@ Hasilkan JSON mengandungi:
             if (!container) return;
 
             const d = dataState.design;
+            const s = dataState.settings;
             const activePreset = KEWANGAN_THEME_PRESETS[d.presetKey];
             const isDark = isHexDark(d.bgColor);
 
@@ -3614,12 +3642,10 @@ Hasilkan JSON mengandungi:
             const kpiHighlightText = isDark ? d.accentColor : d.primaryColor;
             const chartColors = d.chartPalette || [d.primaryColor, d.accentColor, "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4"];
 
-            const s = dataState.settings;
-            const titleText = dataState.title.trim() || "DASHBOARD PENGUMPULAN & ANALISIS DATA";
-            const subText = dataState.subtitle.trim() || "Ringkasan Rekod Terkumpul";
-            const deptText = dataState.dept.trim() || "URUSETIA PENGUMPULAN DATA";
+            const titleText = dataState.title.trim();
+            const subText = dataState.subtitle.trim();
+            const deptText = dataState.dept.trim();
 
-            // Tapis rekod
             let filteredRecords = dataState.records;
             if (s.filterField !== "ALL" && s.filterValue !== "ALL") {
                 filteredRecords = filteredRecords.filter(r => String(r[s.filterField] ?? "") === s.filterValue);
@@ -3640,65 +3666,70 @@ Hasilkan JSON mengandungi:
                 ? `<div style="${logoBoxStyle}" class="shrink-0 rounded-xl flex items-center justify-center"><img src="${d.logoUrl}" alt="Logo" style="height: ${logoH}px; width: auto; max-width: 280px;" class="object-contain"></div>`
                 : "";
 
+            const hasHeaderContent = Boolean(titleText || subText || deptText || d.logoUrl || d.bannerUrl);
+            const tarikhDijana = new Date().toLocaleDateString("ms-MY");
             let headerHTML = "";
-            if (d.template === "korporat") {
-                headerHTML = `
-                    <div style="background-color: ${d.primaryColor}; border-color: ${d.accentColor};" class="relative overflow-hidden text-white p-6 border-b-4">
-                        ${bannerBgLayer}
-                        <div class="relative z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                            <div class="flex items-center gap-4">
-                                ${logoImgHTML}
-                                <div>
-                                    <div class="text-xs uppercase tracking-widest opacity-80 font-semibold">${deptText}</div>
-                                    <h1 class="${titleSize} font-bold tracking-tight mt-1">${titleText}</h1>
-                                    <p class="text-xs opacity-90 mt-1">${subText}</p>
+
+            if (hasHeaderContent) {
+                if (d.template === "korporat") {
+                    headerHTML = `
+                        <div style="background-color: ${d.primaryColor}; border-color: ${d.accentColor};" class="relative overflow-hidden text-white p-6 border-b-4">
+                            ${bannerBgLayer}
+                            <div class="relative z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                                <div class="flex items-center gap-4">
+                                    ${logoImgHTML}
+                                    <div>
+                                        ${deptText ? `<div class="text-xs uppercase tracking-widest opacity-85 font-semibold">${deptText}</div>` : ""}
+                                        ${titleText ? `<h1 class="${titleSize} font-bold tracking-tight ${deptText ? "mt-1" : ""}">${titleText}</h1>` : ""}
+                                        ${subText ? `<p class="text-xs opacity-90 mt-1">${subText}</p>` : ""}
+                                    </div>
+                                </div>
+                                <div class="bg-white/15 px-3.5 py-2 rounded-lg text-xs font-semibold shrink-0">
+                                    Tarikh Dijana: ${tarikhDijana}
                                 </div>
                             </div>
-                            <div class="bg-white/15 px-3.5 py-2 rounded-lg text-xs font-semibold shrink-0">
-                                Tarikh Jana: ${new Date().toLocaleDateString("ms-MY")}
-                            </div>
                         </div>
-                    </div>
-                `;
-            } else if (d.template === "analitik") {
-                headerHTML = `
-                    <div style="background-color: ${surfaceBg}; border-color: ${borderCol};" class="relative overflow-hidden p-6 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                        ${bannerBgLayer}
-                        <div class="relative z-10 flex items-center gap-3">
-                            ${d.logoUrl ? logoImgHTML : `<div style="background-color: ${d.accentColor};" class="w-2.5 h-12 rounded-full"></div>`}
-                            <div>
-                                <h1 style="color: ${kpiHighlightText};" class="${titleSize} font-bold">${titleText}</h1>
-                                <p style="color: ${textMuted};" class="text-xs font-medium">${deptText} • ${subText}</p>
-                            </div>
-                        </div>
-                        <span style="background-color: ${d.accentColor}20; color: ${kpiHighlightText};" class="relative z-10 text-xs font-bold px-3 py-1.5 rounded-full shrink-0">
-                            Jumlah Rekod: ${filteredRecords.length}
-                        </span>
-                    </div>
-                `;
-            } else {
-                headerHTML = `
-                    <div style="background: linear-gradient(135deg, ${d.primaryColor} 0%, ${d.accentColor} 100%);" class="relative overflow-hidden text-white p-6 rounded-b-2xl shadow-sm">
-                        ${bannerBgLayer}
-                        <div class="relative z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                            <div class="flex items-center gap-4">
-                                ${logoImgHTML}
+                    `;
+                } else if (d.template === "analitik") {
+                    const metaLine = [deptText, subText].filter(Boolean).join(" • ");
+                    headerHTML = `
+                        <div style="background-color: ${surfaceBg}; border-color: ${borderCol};" class="relative overflow-hidden p-6 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                            ${bannerBgLayer}
+                            <div class="relative z-10 flex items-center gap-3">
+                                ${d.logoUrl ? logoImgHTML : ((titleText || metaLine) ? `<div style="background-color: ${d.accentColor};" class="w-2.5 h-12 rounded-full"></div>` : "")}
                                 <div>
-                                    <span class="bg-white/20 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">${deptText}</span>
-                                    <h1 class="${titleSize} font-bold mt-2">${titleText}</h1>
-                                    <p class="text-xs opacity-90 mt-0.5">${subText}</p>
+                                    ${titleText ? `<h1 style="color: ${kpiHighlightText};" class="${titleSize} font-bold">${titleText}</h1>` : ""}
+                                    ${metaLine ? `<p style="color: ${textMuted};" class="text-xs font-medium">${metaLine}</p>` : ""}
                                 </div>
                             </div>
-                            <div class="text-left sm:text-right shrink-0">
-                                <div class="text-xs opacity-80">Tarikh Laporan</div>
-                                <div class="text-sm font-bold">${new Date().toLocaleDateString("ms-MY")}</div>
+                            <span style="background-color: ${d.accentColor}25; color: ${kpiHighlightText};" class="relative z-10 text-xs font-bold px-3 py-1.5 rounded-full shrink-0">
+                                Jumlah Rekod: ${filteredRecords.length}
+                            </span>
+                        </div>
+                    `;
+                } else {
+                    headerHTML = `
+                        <div style="background: linear-gradient(135deg, ${d.primaryColor} 0%, ${d.accentColor} 100%);" class="relative overflow-hidden text-white p-6 rounded-b-2xl shadow-sm">
+                            ${bannerBgLayer}
+                            <div class="relative z-10 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                                <div class="flex items-center gap-4">
+                                    ${logoImgHTML}
+                                    <div>
+                                        ${deptText ? `<span class="bg-white/20 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full">${deptText}</span>` : ""}
+                                        ${titleText ? `<h1 class="${titleSize} font-bold ${deptText ? "mt-2" : ""}">${titleText}</h1>` : ""}
+                                        ${subText ? `<p class="text-xs opacity-90 mt-0.5">${subText}</p>` : ""}
+                                    </div>
+                                </div>
+                                <div class="text-left sm:text-right shrink-0">
+                                    <div class="text-xs opacity-80">Tarikh Dijana</div>
+                                    <div class="text-sm font-bold">${tarikhDijana}</div>
+                                </div>
                             </div>
                         </div>
-                    </div>
-                `;
+                    `;
+                }
             }
 
-            // Blok KPI (Berdasarkan Pilihan Jumlah & Kiraan di Tab 2)
             const selectedTotals = dataState.possibleTotals.filter(t => t.selected);
             let mainKpiLabel = "Jumlah Keseluruhan Rekod";
             let mainKpiVal = filteredRecords.length.toLocaleString("en-MY");
@@ -3747,16 +3778,15 @@ Hasilkan JSON mengandungi:
                 </div>
             ` : "";
 
-            // Blok Carta & Kiraan Peratusan (Berdasarkan Pilihan Tab 2 + Graf Tersuai Paksi X/Y)
             const activePctItems = dataState.possiblePercentages.filter(p => p.selected && s.activeSubHighlights[p.colId] !== false);
-            const activeCustomCharts = dataState.customCharts.filter(c => c.enabled);
+            const activeCustomItems = dataState.customCharts.filter(c => c.enabled);
             const chartConfigs = [];
 
             const pctCardsHTML = activePctItems.map((item, idx) => {
                 const cId = `${containerId}-bchart-${idx}`;
                 const boxCfg = d.chartBoxes[item.colId] || { span: "1", height: 180 };
                 const spanClass = boxCfg.span === "2" ? "md:col-span-2" : "md:col-span-1";
-                const boxHeight = parseInt(boxCfg.height) || 180;
+                const boxHeight = parseInt(boxCfg.height, 10) || 180;
 
                 const counts = {};
                 filteredRecords.forEach(r => {
@@ -3765,17 +3795,16 @@ Hasilkan JSON mengandungi:
                 });
                 const totalRecs = filteredRecords.length || 1;
                 const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
-                const autoType = entries.length <= 3 ? "doughnut" : "bar";
+                const cType = entries.length <= 3 ? "doughnut" : "bar";
                 chartConfigs.push({
                     id: cId,
-                    type: autoType,
+                    type: cType,
                     horizontal: false,
                     label: item.label,
-                    xLabel: item.label,
-                    yLabel: "Bilangan",
                     labels: entries.map(e => e[0]),
                     values: entries.map(e => e[1])
                 });
+
                 return `
                     <div style="background-color: ${surfaceBg}; border-color: ${borderCol};" class="${spanClass} p-5 rounded-xl shadow-sm border flex flex-col">
                         <h3 style="color: ${textMain};" class="font-bold text-sm mb-3">${item.label}</h3>
@@ -3795,76 +3824,58 @@ Hasilkan JSON mengandungi:
                         </div>
                     </div>
                 `;
-            }).join("");
+            });
 
-            const customCardsHTML = activeCustomCharts.map((ch, idx) => {
+            const customCardsHTML = activeCustomItems.map((chart, idx) => {
                 const cId = `${containerId}-cchart-${idx}`;
-                const boxCfg = d.chartBoxes[ch.id] || { span: "1", height: 220 };
+                const boxCfg = d.chartBoxes[chart.id] || { span: "1", height: 220 };
                 const spanClass = boxCfg.span === "2" ? "md:col-span-2" : "md:col-span-1";
-                const boxHeight = parseInt(boxCfg.height) || 220;
+                const boxHeight = parseInt(boxCfg.height, 10) || 220;
 
-                const xColObj = dataState.schema.find(c => c.id === ch.xAxisCol);
-                const yColObj = dataState.schema.find(c => c.id === ch.yAxisCol);
-                const xColName = xColObj ? xColObj.label : "Kategori";
-                const yColName = ch.yAxisMode === "count"
-                    ? "Bilangan Rekod"
-                    : `${ch.yAxisMode === "avg" ? "Purata" : "Jumlah"} ${yColObj ? yColObj.label : "Nilai"}`;
-                const chartTitle = ch.title.trim() || `${yColName} mengikut ${xColName}`;
-
-                const grouped = {};
+                const groups = {};
                 filteredRecords.forEach(r => {
-                    const xKey = String(r[ch.xAxisCol] || "Tidak Dinyatakan");
-                    if (!grouped[xKey]) grouped[xKey] = { count: 0, sum: 0 };
-                    grouped[xKey].count += 1;
-                    if (ch.yAxisMode !== "count" && ch.yAxisCol) {
-                        grouped[xKey].sum += (parseFloat(r[ch.yAxisCol]) || 0);
-                    }
+                    const key = String(r[chart.xAxisCol] || "Tidak Dinyatakan");
+                    if (!groups[key]) groups[key] = { count: 0, sum: 0 };
+                    groups[key].count += 1;
+                    groups[key].sum += (parseFloat(r[chart.yAxisCol]) || 0);
                 });
 
-                const entries = Object.entries(grouped).map(([k, stat]) => {
-                    let val = stat.count;
-                    if (ch.yAxisMode === "sum") val = Number(stat.sum.toFixed(2));
-                    if (ch.yAxisMode === "avg") val = stat.count > 0 ? Number((stat.sum / stat.count).toFixed(2)) : 0;
+                const entries = Object.entries(groups).map(([k, obj]) => {
+                    let val = obj.count;
+                    if (chart.yAxisMode === "sum") val = Number(obj.sum.toFixed(2));
+                    if (chart.yAxisMode === "avg") val = obj.count > 0 ? Number((obj.sum / obj.count).toFixed(2)) : 0;
                     return [k, val];
                 }).sort((a, b) => b[1] - a[1]);
 
-                const isHorizontal = ch.chartType === "horizontalBar";
-                const resolvedChartJsType = isHorizontal ? "bar" : (ch.chartType || "bar");
+                const isHorizontal = chart.chartType === "horizontalBar";
+                const resolvedType = isHorizontal ? "bar" : chart.chartType;
 
                 chartConfigs.push({
                     id: cId,
-                    type: resolvedChartJsType,
+                    type: resolvedType,
                     horizontal: isHorizontal,
-                    label: yColName,
-                    xLabel: xColName,
-                    yLabel: yColName,
+                    label: chart.title || "Graf Tersuai",
                     labels: entries.map(e => e[0]),
                     values: entries.map(e => e[1])
                 });
 
                 return `
                     <div style="background-color: ${surfaceBg}; border-color: ${borderCol};" class="${spanClass} p-5 rounded-xl shadow-sm border flex flex-col">
-                        <div class="flex items-start justify-between gap-2 mb-3">
-                            <div>
-                                <h3 style="color: ${textMain};" class="font-bold text-sm">${chartTitle}</h3>
-                                <p style="color: ${textMuted};" class="text-[11px]">Paksi-X: ${xColName} • Paksi-Y: ${yColName}</p>
-                            </div>
-                        </div>
+                        <h3 style="color: ${textMain};" class="font-bold text-sm mb-3">${chart.title || "Graf Tersuai"}</h3>
                         <div style="height: ${boxHeight}px;" class="relative w-full">
                             <canvas id="${cId}"></canvas>
                         </div>
                     </div>
                 `;
-            }).join("");
+            });
 
-            const chartsHTML = (s.showCharts && (activePctItems.length > 0 || activeCustomCharts.length > 0)) ? `
+            const allChartCards = [...pctCardsHTML, ...customCardsHTML];
+            const chartsHTML = (s.showCharts && allChartCards.length > 0) ? `
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    ${pctCardsHTML}
-                    ${customCardsHTML}
+                    ${allChartCards.join("")}
                 </div>
             ` : "";
 
-            // Blok Jadual Rekod Terperinci (Mengikut Pilihan Kolum Tab 2)
             const visibleCols = dataState.possibleFilters.length > 0
                 ? dataState.schema.filter(col => {
                     const pf = dataState.possibleFilters.find(x => x.colId === col.id);
@@ -3916,24 +3927,7 @@ Hasilkan JSON mengandungi:
                     const ctx = document.getElementById(cfg.id);
                     if (ctx) {
                         if (chartInstances[cfg.id]) chartInstances[cfg.id].destroy();
-                        const isCircular = ["pie", "doughnut", "polarArea"].includes(cfg.type);
-                        const isLine = cfg.type === "line";
-
-                        let scaleOptions = {};
-                        if (!isCircular) {
-                            if (cfg.horizontal) {
-                                scaleOptions = {
-                                    x: { beginAtZero: true, ticks: { color: textMuted }, grid: { color: borderCol }, title: { display: true, text: cfg.yLabel, color: textMuted, font: { size: 10 } } },
-                                    y: { ticks: { color: textMuted }, grid: { color: borderCol }, title: { display: true, text: cfg.xLabel, color: textMuted, font: { size: 10 } } }
-                                };
-                            } else {
-                                scaleOptions = {
-                                    x: { ticks: { color: textMuted }, grid: { color: borderCol }, title: { display: true, text: cfg.xLabel, color: textMuted, font: { size: 10 } } },
-                                    y: { beginAtZero: true, ticks: { color: textMuted }, grid: { color: borderCol }, title: { display: true, text: cfg.yLabel, color: textMuted, font: { size: 10 } } }
-                                };
-                            }
-                        }
-
+                        const isCircular = ["doughnut", "pie", "polarArea"].includes(cfg.type);
                         chartInstances[cfg.id] = new Chart(ctx, {
                             type: cfg.type,
                             data: {
@@ -3941,12 +3935,12 @@ Hasilkan JSON mengandungi:
                                 datasets: [{
                                     label: cfg.label,
                                     data: cfg.values,
-                                    backgroundColor: isLine ? d.accentColor + "33" : chartColors,
-                                    borderColor: isLine ? d.accentColor : surfaceBg,
-                                    borderWidth: isCircular ? 2 : (isLine ? 2.5 : 0),
-                                    fill: isLine,
-                                    tension: isLine ? 0.35 : 0,
-                                    borderRadius: isCircular || isLine ? 0 : 6
+                                    backgroundColor: cfg.type === "line" ? d.accentColor + "33" : chartColors,
+                                    borderColor: cfg.type === "line" ? d.accentColor : (isCircular ? surfaceBg : chartColors),
+                                    borderWidth: isCircular ? 2 : 2,
+                                    fill: cfg.type === "line",
+                                    tension: 0.35,
+                                    borderRadius: cfg.type === "bar" ? 6 : 0
                                 }]
                             },
                             options: {
@@ -3961,7 +3955,18 @@ Hasilkan JSON mengandungi:
                                         labels: { boxWidth: 12, font: { size: 11 }, color: textMain }
                                     }
                                 },
-                                scales: scaleOptions
+                                scales: isCircular ? {} : {
+                                    x: {
+                                        beginAtZero: cfg.horizontal,
+                                        ticks: { color: textMuted, precision: 0 },
+                                        grid: { color: borderCol }
+                                    },
+                                    y: {
+                                        beginAtZero: !cfg.horizontal,
+                                        ticks: { color: textMuted, precision: 0 },
+                                        grid: { color: borderCol }
+                                    }
+                                }
                             }
                         });
                     }
