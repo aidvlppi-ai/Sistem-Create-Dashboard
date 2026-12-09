@@ -48,36 +48,167 @@
             height: 6px;
         }
         ::-webkit-scrollbar-track {
-            background: #f1f5f9;
+            background: #071326;
         }
         ::-webkit-scrollbar-thumb {
-            background: #cbd5e1;
+            background: #1e3a8a;
             border-radius: 4px;
         }
         ::-webkit-scrollbar-thumb:hover {
-            background: #94a3b8;
+            background: #3b82f6;
+        }
+
+        /* Latar Belakang Biru Gelap Interaktif */
+        .app-bg {
+            background-color: #060e1f;
+            background-image:
+                radial-gradient(at 15% 15%, rgba(29, 78, 216, 0.28) 0px, transparent 50%),
+                radial-gradient(at 85% 20%, rgba(14, 165, 233, 0.20) 0px, transparent 48%),
+                radial-gradient(at 50% 85%, rgba(30, 58, 138, 0.32) 0px, transparent 55%),
+                linear-gradient(rgba(56, 189, 248, 0.04) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(56, 189, 248, 0.04) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+            background-attachment: fixed;
+        }
+
+        /* Gaya Kad Kaca Biru Gelap (Glassmorphism) */
+        main .bg-white {
+            background-color: rgba(13, 27, 54, 0.84) !important;
+            backdrop-filter: blur(12px);
+            border-color: rgba(56, 189, 248, 0.20) !important;
+            color: #e2e8f0 !important;
+            box-shadow: 0 10px 30px -10px rgba(2, 6, 23, 0.75) !important;
+            transition: transform 0.2s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+        }
+        main .bg-white:hover {
+            border-color: rgba(56, 189, 248, 0.36) !important;
+        }
+
+        /* Kekalkan kanvas pratonton dashboard & eksport agar mengikut tema pengguna */
+        #live-draft-container,
+        #final-dashboard-canvas,
+        #data-live-draft-container,
+        #final-data-dashboard-canvas {
+            color: initial;
+        }
+        #live-draft-container .bg-white,
+        #final-dashboard-canvas .bg-white,
+        #data-live-draft-container .bg-white,
+        #final-data-dashboard-canvas .bg-white {
+            background-color: #ffffff !important;
+            backdrop-filter: none;
+        }
+
+        /* Teks & Label dalam Mod Biru Gelap */
+        main h2, main h3, main .text-slate-800, main .text-slate-700 {
+            color: #f1f5f9 !important;
+        }
+        main .text-slate-600, main .text-slate-500 {
+            color: #94a3b8 !important;
+        }
+        main .text-slate-400 {
+            color: #64748b !important;
+        }
+
+        /* Sub-panel & Jadual */
+        main .bg-slate-50,
+        main .bg-slate-50\/70,
+        main .bg-slate-100 {
+            background-color: rgba(15, 34, 68, 0.72) !important;
+            border-color: rgba(56, 189, 248, 0.16) !important;
+        }
+        main .bg-blue-50\/50 {
+            background-color: rgba(30, 58, 138, 0.32) !important;
+            border-color: rgba(96, 165, 250, 0.28) !important;
+        }
+        main .text-blue-900 {
+            color: #93c5fd !important;
+        }
+        main .text-blue-700, main .text-blue-700\/80 {
+            color: #60a5fa !important;
+        }
+        main .bg-blue-100 {
+            background-color: rgba(37, 99, 235, 0.28) !important;
+        }
+        main .border-slate-200, main .border-slate-100, main .border-slate-300 {
+            border-color: rgba(56, 189, 248, 0.18) !important;
+        }
+        main .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+            border-color: rgba(56, 189, 248, 0.12) !important;
+        }
+
+        /* Input & Select Interaktif */
+        main input[type="text"],
+        main input[type="number"],
+        main select {
+            background-color: rgba(7, 17, 36, 0.85) !important;
+            border-color: rgba(56, 189, 248, 0.28) !important;
+            color: #f8fafc !important;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        main input[type="text"]::placeholder,
+        main input[type="number"]::placeholder {
+            color: #64748b !important;
+        }
+        main input[type="text"]:focus,
+        main input[type="number"]:focus,
+        main select:focus {
+            border-color: #38bdf8 !important;
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.20) !important;
+            outline: none;
+        }
+
+        /* Paparan Auto-Kira Akaun Mengurus */
+        #mengurus-amaun-display,
+        #mengurus-belanja-display,
+        #mengurus-komitmen-display,
+        #mengurus-baki-display {
+            background-color: rgba(7, 17, 36, 0.85) !important;
+            border-color: rgba(56, 189, 248, 0.28) !important;
+        }
+        #mengurus-amaun-display { color: #60a5fa !important; }
+        #mengurus-belanja-display { color: #fb7185 !important; }
+        #mengurus-komitmen-display { color: #fbbf24 !important; }
+        #mengurus-baki-display { color: #34d399 !important; }
+
+        /* Hover Interaktif pada Kad Pilihan & Baris Jadual */
+        main label:hover,
+        main tbody tr:hover {
+            background-color: rgba(30, 58, 138, 0.28) !important;
+        }
+        main .bg-slate-200\/70,
+        main .bg-slate-200\/80 {
+            background-color: rgba(7, 17, 36, 0.80) !important;
+            border-color: rgba(56, 189, 248, 0.22) !important;
+        }
+        main .bg-slate-200 {
+            background-color: rgba(30, 58, 138, 0.45) !important;
+            color: #e2e8f0 !important;
+        }
+        main .bg-slate-200:hover {
+            background-color: rgba(37, 99, 235, 0.55) !important;
         }
     </style>
 </head>
-<body class="bg-slate-100 text-slate-800 font-['Inter'] min-h-screen flex flex-col">
+<body class="app-bg text-slate-100 font-['Inter'] min-h-screen flex flex-col">
 
     <!-- Header Utama -->
-    <header class="bg-slate-900 text-white shadow-md no-print">
+    <header class="bg-[#071124]/90 backdrop-blur-md text-white shadow-lg shadow-blue-950/50 border-b border-sky-500/20 no-print sticky top-0 z-40">
         <div class="max-w-7xl mx-auto px-4 py-4 flex flex-col md:flex-row justify-between items-center gap-4">
             <div class="flex items-center gap-3">
-                <div class="bg-blue-600 p-2.5 rounded-lg">
-                    <i class="fa-solid fa-chart-pie text-xl"></i>
+                <div class="bg-gradient-to-br from-blue-500 to-cyan-500 p-2.5 rounded-xl shadow-md shadow-blue-500/30">
+                    <i class="fa-solid fa-chart-pie text-xl text-white"></i>
                 </div>
                 <div>
-                    <h1 class="text-xl font-bold tracking-tight">Sistem Penjana Dashboard</h1>
-                    <p class="text-xs text-slate-400">Prototaip Draf • Modul Kewangan & Pengurusan</p>
+                    <h1 class="text-xl font-bold tracking-tight bg-gradient-to-r from-white via-sky-100 to-cyan-300 bg-clip-text text-transparent">Sistem Penjana Dashboard</h1>
+                    <p class="text-xs text-sky-300/75">Prototaip Draf • Modul Kewangan & Pengurusan</p>
                 </div>
             </div>
 
             <!-- Pemilih Jenis Dashboard -->
-            <div class="flex items-center gap-2 bg-slate-800 p-1.5 rounded-xl border border-slate-700">
-                <span class="text-xs text-slate-400 pl-2">Jenis Dashboard:</span>
-                <select id="dashboardType" onchange="changeDashboardType()" class="bg-slate-900 text-white text-sm font-semibold rounded-lg px-3 py-1.5 border border-slate-600 focus:outline-none focus:border-blue-500">
+            <div class="flex items-center gap-2 bg-[#0c1d3d] p-1.5 rounded-xl border border-sky-500/25 shadow-inner">
+                <span class="text-xs text-sky-300/80 pl-2">Jenis Dashboard:</span>
+                <select id="dashboardType" onchange="changeDashboardType()" class="bg-[#071124] text-white text-sm font-semibold rounded-lg px-3 py-1.5 border border-sky-500/30 focus:outline-none focus:border-cyan-400 cursor-pointer transition">
                     <option value="kewangan" selected>💰 Dashboard Kewangan</option>
                     <option value="data">📊 Dashboard Pengumpulan Data</option>
                 </select>
@@ -85,7 +216,7 @@
         </div>
 
         <!-- Navigasi Tab Dinamik (4 Tab Kewangan / 5 Tab Pengumpulan Data) -->
-        <div class="bg-slate-800 border-t border-slate-700">
+        <div class="bg-[#0a1833]/90 border-t border-sky-500/20">
             <div id="main-tab-nav" class="max-w-7xl mx-auto px-4 flex overflow-x-auto">
                 <!-- Dijana secara dinamik oleh JS -->
             </div>
@@ -602,7 +733,7 @@
                             </h3>
                             <span class="text-[10px] font-semibold text-slate-400">7 Preset Tema</span>
                         </div>
-                        <!-- 7 Preset Warna Berdasarkan Gambar Contoh -->
+                        <!-- 7 Preset Warna -->
                         <div class="grid grid-cols-2 gap-2">
                             <button onclick="applyThemePreset('neon_magenta')" id="preset-btn-neon_magenta" class="theme-preset-btn flex items-center gap-2 p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-left transition" title="Preset 1: Neon Magenta & Cyan Gelap">
                                 <span class="w-6 h-6 rounded-full shrink-0 border border-slate-300 shadow-sm" style="background: conic-gradient(#1f172b 0% 45%, #e83e8c 45% 75%, #00d2d3 75% 100%);"></span>
@@ -2223,7 +2354,6 @@
             const activePreset = KEWANGAN_THEME_PRESETS[d.presetKey];
             const isDark = isHexDark(d.bgColor);
 
-            // Tetapan permukaan & kontras teks automatik berdasarkan tema gelap/cerah
             const surfaceBg = activePreset ? activePreset.cardBg : (isDark ? "#1e293b" : "#ffffff");
             const borderCol = activePreset ? activePreset.borderColor : (isDark ? "#334155" : "#e2e8f0");
             const textMain = activePreset ? activePreset.textColor : (isDark ? "#f8fafc" : "#0f172a");
@@ -2966,9 +3096,6 @@ Hasilkan JSON mengandungi:
                 };
             }
 
-            if (!dataState.title && aiResult.suggestedTitle) {
-                // Jangan auto-isi tajuk secara paksa supaya kekal kosong jika pengguna tidak mengisi
-            }
             dataState.aiSummary = aiResult.summary || "";
 
             dataState.possibleTotals = (aiResult.possibleTotals || []).map((t, idx) => ({
@@ -2980,7 +3107,7 @@ Hasilkan JSON mengandungi:
                 selected: true
             }));
 
-            // Gabungkan cadangan A.I dengan mana-mana kolum kategori lain yang berpotensi supaya tiada kemungkinan tertinggal
+            // Gabungkan cadangan A.I dengan mana-mana kolum kategori lain yang berpotensi
             const validColIds = new Set(dataState.schema.map(c => c.id));
             const aiPctList = (aiResult.possiblePercentages || []).filter(p => validColIds.has(p.colId));
             const includedPctCols = new Set(aiPctList.map(p => p.colId));
@@ -3006,7 +3133,7 @@ Hasilkan JSON mengandungi:
                 label: p.label,
                 colId: p.colId,
                 description: p.description || "",
-                selected: idx < 4 // Tandakan 4 teratas secara lalai, selebihnya sedia untuk ditanda pengguna
+                selected: idx < 4
             }));
 
             const recFilters = new Set(aiResult.recommendedFilterCols || []);
@@ -3017,7 +3144,6 @@ Hasilkan JSON mengandungi:
                 showInTable: true
             }));
 
-            // Kemaskini schema section berdasarkan pilihan AI
             const pctColIds = new Set(dataState.possiblePercentages.map(p => p.colId));
             const totColIds = new Set(dataState.possibleTotals.map(t => t.colId));
             dataState.schema.forEach(col => {
@@ -3214,9 +3340,6 @@ Hasilkan JSON mengandungi:
             }
 
             const numCols = dataState.schema.filter(c => c.inputType === "number");
-            const allColsOptions = dataState.schema.map(c => `<option value="${c.id}">${c.label}</option>`).join("");
-            const numColsOptions = (numCols.length > 0 ? numCols : dataState.schema)
-                .map(c => `<option value="${c.id}">${c.label}</option>`).join("");
 
             container.innerHTML = dataState.customCharts.map((chart, idx) => `
                 <div class="p-4 rounded-xl border border-cyan-200 bg-cyan-50/30 space-y-3">
@@ -3974,7 +4097,7 @@ Hasilkan JSON mengandungi:
                                     data: cfg.values,
                                     backgroundColor: cfg.type === "line" ? d.accentColor + "33" : chartColors,
                                     borderColor: cfg.type === "line" ? d.accentColor : (isCircular ? surfaceBg : chartColors),
-                                    borderWidth: isCircular ? 2 : 2,
+                                    borderWidth: 2,
                                     fill: cfg.type === "line",
                                     tension: 0.35,
                                     borderRadius: cfg.type === "bar" ? 6 : 0
